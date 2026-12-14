@@ -1,0 +1,5 @@
+/target
+/dist
+*.pdb
+# Configuração só desta máquina (pasta de compilação curta por causa do limite de 260 caracteres).
+/.cargo/

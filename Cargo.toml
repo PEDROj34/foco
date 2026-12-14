@@ -1,0 +1,25 @@
+[package]
+name = "foco"
+version = "0.1.0"
+edition = "2024"
+description = "Gestor de projetos e tarefas com Pomodoro e bloqueio de distrações"
+license = "MIT"
+repository = "https://github.com/PEDROj34/foco"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = { version = "0.4.46", features = ["serde"] }
+global-hotkey = "0.11.0"
+gpui-kit = "1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sysinfo = "0.40.5"
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
