@@ -21,6 +21,7 @@ impl FocoApp {
         self.view = View::Board(id);
         self.selected = None;
         self.editing_column = None;
+        self.confirm_delete = None;
         if let Some(p) = id.and_then(|id| self.data.project(id)).cloned() {
             self.proj_name_input.update(cx, |s, cx| s.set_value(p.name.clone(), window, cx));
             self.proj_desc_input.update(cx, |s, cx| s.set_value(p.description.clone(), window, cx));
@@ -72,6 +73,29 @@ impl FocoApp {
             self.save();
             cx.notify();
         }
+    }
+
+    /// Apaga o projeto e, se `delete_tasks`, as tarefas dele (parando o foco se estiver numa delas).
+    fn delete_project(&mut self, id: u64, delete_tasks: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.data.project(id).map(|p| p.name.clone()).unwrap_or_default();
+        let removed = self.data.delete_project(id, delete_tasks);
+        if self.pomo.is_running() && self.pomo.task_id.is_some_and(|t| removed.contains(&t)) {
+            let events = self.pomo.stop();
+            self.handle_events(events, window);
+            self.sync_sites();
+        }
+        self.save();
+        self.view = View::Projects;
+        self.selected = None;
+        self.confirm_delete = None;
+        self.flash(match (delete_tasks, removed.len()) {
+            (true, n) if n > 0 => format!("Projeto \"{name}\" e as suas {n} tarefa(s) apagados."),
+            (false, _) if !name.is_empty() => {
+                format!("Projeto \"{name}\" apagado — as tarefas estão em \"Tarefas sem projeto\".")
+            }
+            _ => format!("Projeto \"{name}\" apagado."),
+        });
+        cx.notify();
     }
 
     fn set_project_status(&mut self, id: u64, status: ProjectStatus, cx: &mut Context<Self>) {
@@ -256,6 +280,7 @@ impl FocoApp {
                 .into_any_element();
         };
         let id = p.id;
+        let n_tasks = self.data.project_tasks(Some(&p.name)).len();
         let status_buttons: Vec<AnyElement> = STATUSES
             .into_iter()
             .map(|st| {
@@ -287,20 +312,79 @@ impl FocoApp {
                             .xsmall()
                             .ghost()
                             .label("Apagar projeto")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.data.delete_project(id);
-                                this.save();
-                                this.view = View::Projects;
-                                this.selected = None;
-                                this.flash("Projeto apagado — as tarefas dele estão em \"Tarefas sem projeto\".");
-                                cx.notify();
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                // Sem tarefas não há nada a decidir: apaga já.
+                                if n_tasks == 0 {
+                                    this.delete_project(id, false, window, cx);
+                                } else {
+                                    this.confirm_delete = Some(id);
+                                    cx.notify();
+                                }
                             })),
                     ),
             )
+            .when(self.confirm_delete == Some(id), |d| d.child(self.render_delete_confirm(&p.name, id, n_tasks, cx)))
             .child(Input::new(&self.proj_desc_input).small())
             .child(div().text_xs().text_color(muted).child(
                 "Arrasta os cartões entre colunas · clica num cartão para ver os detalhes · o nome muda ao carregar Enter",
             ))
+            .into_any_element()
+    }
+}
+
+impl FocoApp {
+    /// Barra de confirmação: apagar o projeto com as tarefas, ou mantê-las sem projeto.
+    fn render_delete_confirm(&self, name: &str, id: u64, n_tasks: usize, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let (danger, muted) = (theme.danger, theme.muted_foreground);
+        let tarefas = if n_tasks == 1 { "1 tarefa".to_string() } else { format!("{n_tasks} tarefas") };
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(danger)
+            .bg(danger.opacity(0.08))
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("Apagar o projeto \"{name}\"? Tem {tarefas}.")),
+            )
+            .child(div().text_xs().text_color(muted).child(
+                "Podes apagar também as tarefas (desaparecem do quadro e do calendário) ou mantê-las em \"Tarefas sem projeto\". Isto não se pode desfazer.",
+            ))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        Button::new("pdel-all")
+                            .small()
+                            .danger()
+                            .label(format!("Apagar projeto e {tarefas}"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                this.delete_project(id, true, window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("pdel-keep")
+                            .small()
+                            .outline()
+                            .label("Apagar só o projeto (manter tarefas)")
+                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                this.delete_project(id, false, window, cx)
+                            })),
+                    )
+                    .child(Button::new("pdel-cancel").small().ghost().label("Cancelar").on_click(cx.listener(
+                        |this, _: &ClickEvent, _, cx| {
+                            this.confirm_delete = None;
+                            cx.notify();
+                        },
+                    ))),
+            )
             .into_any_element()
     }
 }

@@ -440,15 +440,22 @@ impl Data {
         true
     }
 
-    /// Apaga o projeto; as tarefas dele ficam sem projeto (não se perdem).
-    pub fn delete_project(&mut self, id: u64) {
-        let Some(name) = self.project(id).map(|p| p.name.clone()) else { return };
-        for t in &mut self.tasks {
-            if t.project.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&name)) {
+    /// Apaga o projeto. Com `delete_tasks` as tarefas dele também são apagadas;
+    /// sem isso ficam como "sem projeto". Devolve os ids das tarefas apagadas.
+    pub fn delete_project(&mut self, id: u64, delete_tasks: bool) -> Vec<u64> {
+        let Some(name) = self.project(id).map(|p| p.name.clone()) else { return Vec::new() };
+        let in_project = |t: &Task| t.project.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&name));
+        let mut removed = Vec::new();
+        if delete_tasks {
+            removed = self.tasks.iter().filter(|t| in_project(t)).map(|t| t.id).collect();
+            self.tasks.retain(|t| !in_project(t));
+        } else {
+            for t in self.tasks.iter_mut().filter(|t| in_project(t)) {
                 t.project = None;
             }
         }
         self.projects.retain(|p| p.id != id);
+        removed
     }
 
     /// Tarefas com prazo num dia, por prioridade.
@@ -573,9 +580,17 @@ mod tests {
         assert!(d.rename_project(id, "Rust"));
         assert_eq!(d.task(1).unwrap().project.as_deref(), Some("Rust"));
 
-        d.delete_project(id);
+        assert!(d.delete_project(id, false).is_empty());
         assert_eq!(d.task(1).unwrap().project, None, "tarefas ficam sem projeto");
         assert_eq!(d.projects.len(), 1);
+
+        // Apagar com as tarefas: só as desse projeto desaparecem.
+        d.task_mut(1).unwrap().project = Some("Casa".into());
+        let removed = d.delete_project(other, true);
+        assert_eq!(removed, vec![1]);
+        assert!(d.task(1).is_none());
+        assert!(d.task(2).is_some() && d.task(3).is_some());
+        assert!(d.projects.is_empty());
     }
 
     #[test]

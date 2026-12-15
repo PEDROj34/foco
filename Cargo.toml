@@ -1,6 +1,6 @@
 [package]
 name = "foco"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Gestor de projetos e tarefas com Pomodoro e bloqueio de distrações"
 license = "MIT"

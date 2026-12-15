@@ -53,6 +53,8 @@ pub struct FocoApp {
     new_project_input: Entity<InputState>,
     proj_name_input: Entity<InputState>,
     proj_desc_input: Entity<InputState>,
+    /// Projeto à espera de confirmação para ser apagado.
+    confirm_delete: Option<u64>,
     /// Coluna a ser renomeada.
     editing_column: Option<u64>,
     col_name_input: Entity<InputState>,
@@ -223,6 +225,7 @@ impl FocoApp {
             new_project_input,
             proj_name_input,
             proj_desc_input,
+            confirm_delete: None,
             editing_column: None,
             col_name_input,
             new_col_input,
